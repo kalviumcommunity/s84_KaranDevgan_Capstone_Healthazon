@@ -1,20 +1,41 @@
 import asyncHandler from "express-async-handler";
+import mongoose from "mongoose";
 import User from "../models/User.js";
+
+const DOCTOR_PUBLIC_FIELDS =
+  "name email role specialization experience bio isApproved contact address availableTimings";
+
 export const getAllApprovedDoctors = asyncHandler(async (req, res) => {
-  const doctors = await User.find({ role: "doctor" }).select("-password");
+  const filter = { role: "doctor" };
+  if (req.query.specialization) {
+    filter.specialization = req.query.specialization;
+  }
+
+  const doctors = await User.find(filter)
+    .select(DOCTOR_PUBLIC_FIELDS)
+    .sort({ name: 1 })
+    .lean();
   res.status(200).json(doctors);
 });
 
 export const getDoctorSelfInfo = asyncHandler(async (req, res) => {
-  const doctor = await User.findById(req.user._id).select("-password");
+  const doctor = await User.findById(req.user._id)
+    .select("-password -resetPasswordToken -resetPasswordExpires")
+    .lean();
   res.status(200).json(doctor);
 });
 
 export const getDoctorById = asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(404).json({ message: "Doctor not found" });
+  }
+
   const doctor = await User.findOne({
     _id: req.params.id,
     role: "doctor",
-  }).select("-password");
+  })
+    .select(DOCTOR_PUBLIC_FIELDS)
+    .lean();
 
   if (!doctor) {
     return res.status(404).json({ message: "Doctor not found" });
@@ -33,14 +54,22 @@ export const updateDoctorProfile = asyncHandler(async (req, res) => {
 
   doctor.name = req.body.name || doctor.name;
   doctor.email = req.body.email || doctor.email;
-  doctor.specialization = req.body.specialization !== undefined ? req.body.specialization : doctor.specialization;
-  doctor.experience = req.body.experience !== undefined ? req.body.experience : doctor.experience;
+  doctor.specialization =
+    req.body.specialization !== undefined
+      ? req.body.specialization
+      : doctor.specialization;
+  doctor.experience =
+    req.body.experience !== undefined ? req.body.experience : doctor.experience;
   doctor.bio = req.body.bio !== undefined ? req.body.bio : doctor.bio;
-  if (req.body.isApproved !== undefined) doctor.isApproved = req.body.isApproved;
-  doctor.contact = req.body.contact !== undefined ? req.body.contact : doctor.contact;
-  doctor.address = req.body.address !== undefined ? req.body.address : doctor.address;
-  doctor.availableTimings = req.body.availableTimings !== undefined ? req.body.availableTimings : doctor.availableTimings;
-  
+  doctor.contact =
+    req.body.contact !== undefined ? req.body.contact : doctor.contact;
+  doctor.address =
+    req.body.address !== undefined ? req.body.address : doctor.address;
+  doctor.availableTimings =
+    req.body.availableTimings !== undefined
+      ? req.body.availableTimings
+      : doctor.availableTimings;
+
   const updated = await doctor.save();
 
   res.status(200).json({
@@ -63,17 +92,24 @@ export const updateDoctorProfile = asyncHandler(async (req, res) => {
 
 export const updateDoctorStatus = asyncHandler(async (req, res) => {
   const { doctorId, isApproved } = req.body;
+  if (!doctorId || !mongoose.Types.ObjectId.isValid(doctorId)) {
+    return res.status(400).json({ message: "Valid doctorId is required" });
+  }
 
-  const doctor = await User.findById(doctorId);
+  const doctor = await User.findOneAndUpdate(
+    { _id: doctorId, role: "doctor" },
+    { $set: { isApproved: Boolean(isApproved) } },
+    { new: true }
+  )
+    .select("-password -resetPasswordToken -resetPasswordExpires")
+    .lean();
+
   if (!doctor) {
     return res.status(404).json({ message: "Doctor not found" });
   }
 
-  doctor.isApproved = isApproved;
-  const updated = await doctor.save();
-
   res.status(200).json({
     message: `Doctor ${isApproved ? "approved" : "disapproved"} successfully`,
-    doctor: updated,
+    doctor,
   });
 });

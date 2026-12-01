@@ -68,9 +68,9 @@ function About() {
     },
     {
       icon: <FaRocket />,
-      title: "Video Consultations",
-      description: "Get medical advice from anywhere with our secure video platform",
-      benefits: ["HD quality", "Screen sharing", "Recording option"]
+      title: "Verified Specialists",
+      description: "Browse qualified doctors, check clinic schedules, and lock your appointment slot",
+      benefits: ["Live slot availability", "Exclusive slot hold", "Clear clinic timings"]
     }
   ];
 
@@ -100,8 +100,8 @@ function About() {
       name: "Dr. Emily Watson",
       role: "Clinical Director",
       image: emilyWatsonImg,
-      description: "Specialist in telemedicine with expertise in remote patient monitoring and care coordination.",
-      expertise: "Telemedicine, Patient Care"
+      description: "Specialist in clinical care coordination with expertise in patient scheduling and appointment workflows.",
+      expertise: "Clinical Operations, Patient Care"
     }
   ];
 
@@ -125,8 +125,8 @@ function About() {
               About <span className="highlight">Healthazon</span>
             </h1>
             <p className="about-hero-subtitle">
-              Your trusted digital healthcare partner — built to simplify the process 
-              of finding and consulting with doctors, whether online or in person.
+              Your trusted healthcare appointment partner — built to simplify finding
+              trusted specialists and booking in-person clinic visits.
             </p>
             <div className="about-hero-stats">
               {stats.map((stat, index) => (

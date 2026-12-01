@@ -1,42 +1,95 @@
+import mongoose from "mongoose";
 import Appointment from "../models/Appointment.js";
+import {
+  acquireSlotHold,
+  BookingError,
+  confirmAppointmentBooking,
+  getDoctorSlotsForDate,
+  releaseSlotHold,
+} from "../services/bookingService.js";
+
+const handleBookingError = (res, err) => {
+  if (err instanceof BookingError) {
+    return res.status(err.status).json({
+      message: err.message,
+      code: err.code,
+      ...err.meta,
+    });
+  }
+  console.error("Appointment Error:", err);
+  return res.status(500).json({ message: "Server error processing appointment request", error: err.message });
+};
+
+export const getSlotAvailability = async (req, res) => {
+  try {
+    const { doctorId, date, excludeAppointmentId } = req.query;
+    const data = await getDoctorSlotsForDate({
+      doctorId,
+      date,
+      currentPatientId: req.user?._id || null,
+      excludeAppointmentId: excludeAppointmentId || null,
+    });
+    res.status(200).json(data);
+  } catch (err) {
+    handleBookingError(res, err);
+  }
+};
+
+export const holdSlot = async (req, res) => {
+  try {
+    const { doctor, date, time, rescheduleFrom } = req.body;
+    const hold = await acquireSlotHold({
+      doctorId: doctor,
+      date,
+      time,
+      patientId: req.user._id,
+      excludeAppointmentId: rescheduleFrom || null,
+    });
+    res.status(200).json({
+      message: "Slot temporarily reserved for you",
+      hold,
+    });
+  } catch (err) {
+    handleBookingError(res, err);
+  }
+};
+
+export const releaseHold = async (req, res) => {
+  try {
+    const source = req.body && Object.keys(req.body).length > 0 ? req.body : req.query;
+    const result = await releaseSlotHold({
+      patientId: req.user._id,
+      doctorId: source.doctor || source.doctorId || null,
+      date: source.date || null,
+      time: source.time || null,
+      holdToken: source.holdToken || null,
+    });
+    res.status(200).json({
+      message: "Slot hold released",
+      ...result,
+    });
+  } catch (err) {
+    handleBookingError(res, err);
+  }
+};
 
 export const bookAppointment = async (req, res) => {
   try {
     const { doctor, date, time, issue, reports, prescription, rescheduleFrom } = req.body;
-    if (!doctor || !date || !time || !issue) {
-      return res
-        .status(400)
-        .json({ message: "All required fields must be filled" });
-    }
-
-    if (rescheduleFrom) {
-      await Appointment.findByIdAndDelete(rescheduleFrom);
-    }
-
-    const existing = await Appointment.findOne({
-      doctor,
-      date,
-      time,
-      _id: { $ne: rescheduleFrom },
-    });
-    if (existing) {
-      return res.status(400).json({ message: "This time slot is already booked." });
-    }
-
-    const appointment = new Appointment({
-      patient: req.user._id,
-      doctor,
+    const appointment = await confirmAppointmentBooking({
+      patientId: req.user._id,
+      doctorId: doctor,
       date,
       time,
       issue,
-      reports: reports || "",
-      prescription: prescription || "",
+      reports,
+      prescription,
+      rescheduleFrom: rescheduleFrom || null,
     });
-    await appointment.save();
+
     res.status(201).json({ message: "Appointment booked", appointment });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    handleBookingError(res, err);
   }
 };
 
@@ -44,7 +97,8 @@ export const getPatientAppointments = async (req, res) => {
   try {
     const appointments = await Appointment.find({ patient: req.user._id })
       .populate("doctor", "name specialization availableTimings experience bio address contact email")
-      .sort({ date: -1 });
+      .sort({ date: -1, createdAt: -1 })
+      .lean();
     res.status(200).json(appointments);
   } catch (err) {
     console.error(err);
@@ -59,7 +113,8 @@ export const getDoctorAppointments = async (req, res) => {
     })
       .populate("patient", "name email age gender contact")
       .populate("doctor", "name specialization availableTimings")
-      .sort({ date: -1 });
+      .sort({ date: -1, createdAt: -1 })
+      .lean();
     res.status(200).json({ appointments });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -68,20 +123,21 @@ export const getDoctorAppointments = async (req, res) => {
 
 export const updateAppointmentStatus = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid appointment ID" });
+    }
+
     const { status, prescription, investigations, diagnosis, notes } = req.body;
-    const appointment = await Appointment.findById(req.params.id);
+    const appointment = await Appointment.findOne({
+      _id: req.params.id,
+      doctor: req.user._id,
+    });
 
     if (!appointment) {
       return res.status(404).json({ message: "Appointment not found" });
     }
 
     const targetStatus = status?.toLowerCase() || appointment.status;
-
-    console.log("================ APPOINTMENT TIMECHECK DEBUG ================");
-    console.log("Appointment ID:", appointment._id);
-    console.log("Raw Appointment Date:", appointment.date);
-    console.log("Raw Appointment Time:", appointment.time);
-    console.log("Target Status:", targetStatus);
 
     // Validate that appointment time has arrived/passed before marking as completed
     if (targetStatus === "completed") {
@@ -123,14 +179,6 @@ export const updateAppointmentStatus = async (req, res) => {
         apptTimePassed = cleanDate <= localTodayStr;
       }
 
-      console.log("Clean Appt Date:", cleanDate);
-      console.log("Parsed Appt Time:", `${padH}:${padM}`);
-      console.log("Appt Time ISO (+05:30):", isoWithOffset);
-      console.log("Appt Date UTC Epoch:", apptDateObj.toISOString());
-      console.log("Current Server UTC Time:", now.toISOString());
-      console.log("Comparison result (now >= apptDateObj):", apptTimePassed);
-      console.log("=============================================================");
-
       if (!apptTimePassed) {
         return res.status(400).json({
           message: "You can only mark an appointment as completed after its scheduled date and time has passed.",
@@ -156,8 +204,35 @@ export const updateAppointmentStatus = async (req, res) => {
 
 export const cancelAppointment = async (req, res) => {
   try {
-    await Appointment.findByIdAndDelete(req.params.id);
-    res.status(200).json({ message: "Appointment cancelled successfully" });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid appointment ID" });
+    }
+
+    const appointment = await Appointment.findOne({
+      _id: req.params.id,
+      $or: [{ patient: req.user._id }, { doctor: req.user._id }],
+    });
+
+    if (!appointment) {
+      return res.status(404).json({ message: "Appointment not found" });
+    }
+
+    if (appointment.status === "completed") {
+      return res.status(400).json({ message: "Completed appointments cannot be cancelled" });
+    }
+
+    if (req.method === "DELETE") {
+      await Appointment.deleteOne({ _id: appointment._id });
+      return res.status(200).json({ message: "Appointment deleted successfully" });
+    }
+
+    appointment.status = "cancelled";
+    await appointment.save();
+
+    res.status(200).json({
+      message: "Appointment cancelled successfully",
+      appointment,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

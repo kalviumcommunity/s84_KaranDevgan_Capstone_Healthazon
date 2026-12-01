@@ -60,11 +60,17 @@ function Profile() {
       );
 
       showToast.success(res.data.message);
-      setUser(res.data); 
-      localStorage.setItem(
-        "userInfo",
-        JSON.stringify({ user: res.data, token })
-      ); 
+      const updatedUser = {
+        _id: res.data._id,
+        name: res.data.name,
+        email: res.data.email,
+        role: res.data.role,
+      };
+      setUser(updatedUser);
+      localStorage.setItem("userInfo", JSON.stringify(updatedUser));
+      if (res.data.token) {
+        localStorage.setItem("token", res.data.token);
+      }
     } catch (err) {
       showToast.error("Failed to update profile");
     } finally {

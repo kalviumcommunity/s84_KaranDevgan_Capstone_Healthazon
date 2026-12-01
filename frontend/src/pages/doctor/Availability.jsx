@@ -10,7 +10,7 @@ const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 const STORAGE_KEY = "healthazon-doctor-availability";
 
 function DoctorAvailability() {
-  const { user, setUser, token } = useAuth();
+  const { setUser, token } = useAuth();
   const [availableDays, setAvailableDays] = useState([]);
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("17:00");
@@ -203,7 +203,7 @@ function DoctorAvailability() {
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Optional note for your schedule, e.g. teleconsultation only on Fridays."
+              placeholder="Optional note for your schedule, e.g. morning walk-ins or afternoon follow-up appointments."
               rows="4"
             />
           </label>
