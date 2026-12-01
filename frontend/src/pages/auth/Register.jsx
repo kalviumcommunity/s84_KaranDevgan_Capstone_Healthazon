@@ -9,7 +9,8 @@ import {
   FaUser, 
   FaUserMd, 
   FaHeartbeat,
-  FaUserTie
+  FaCalendarCheck,
+  FaFileMedical
 } from "react-icons/fa";
 import API from "../../services/api";
 import { showToast } from "../../utils/toast";
@@ -26,7 +27,6 @@ function Register() {
     name: "",
     email: "",
     password: "",
-    role: "",
   });
 
   const handleChange = (e) => {
@@ -38,28 +38,25 @@ function Register() {
     setIsLoading(true);
     
     try {
-      const res = await API.post("/auth/register", formData);
+      const res = await API.post("/auth/register", {
+        ...formData,
+        role: "patient",
+      });
       
       login({
         user: {
           _id: res.data._id,
           name: res.data.name,
           email: res.data.email,
-          role: res.data.role,
+          role: res.data.role || "patient",
         },
         token: res.data.token,
       });
 
-      showToast.success("Account created successfully!");
-      
-      // Redirect based on role
-      if (res.data.role === "doctor") {
-        navigate("/complete-doctor-profile");
-      } else {
-        navigate("/login");
-      }
+      showToast.success("Patient account created successfully!");
+      navigate("/patient/dashboard");
     } catch (error) {
-      showToast.error(error.response?.data?.message );
+      showToast.error(error.response?.data?.message || "Registration failed");
     } finally {
       setIsLoading(false);
     }
@@ -156,32 +153,10 @@ function Register() {
             </motion.div>
 
             <motion.div
-              className="form-group"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 0.4 }}
-            >
-              <div className="input-wrapper">
-                <FaUserTie className="input-icon" />
-                <select
-                  name="role"
-                  required
-                  value={formData.role}
-                  onChange={handleChange}
-                  className="auth-input"
-                >
-                  <option value="">Select your role</option>
-                  <option value="patient">Patient</option>
-                  <option value="doctor">Doctor</option>
-                </select>
-              </div>
-            </motion.div>
-
-            <motion.div
               className="form-actions"
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 0.5 }}
+              transition={{ duration: 0.6, delay: 0.4 }}
             >
               <button 
                 type="submit" 
@@ -225,18 +200,18 @@ function Register() {
             <div className="illustration-icon">
               <FaUserMd />
             </div>
-            <h2>Join Our Healthcare Community</h2>
-            <p>Connect with expert doctors or start your medical practice with us</p>
+            <h2>Join Healthazon as a Patient</h2>
+            <p>Book confirmed clinic appointments with trusted specialists in seconds</p>
             <div className="role-benefits">
               <div className="benefit-item">
-                <FaUserTie />
-                <span>For Patients</span>
-                <p>Easy appointment booking and secure health records</p>
+                <FaCalendarCheck />
+                <span>Real-Time Slot Booking</span>
+                <p>Reserve verified doctor time slots with instant conflict protection</p>
               </div>
               <div className="benefit-item">
-                <FaUserMd />
-                <span>For Doctors</span>
-                <p>Manage your practice and reach more patients</p>
+                <FaFileMedical />
+                <span>Health Records & Prescriptions</span>
+                <p>Keep your appointments, reports, and prescriptions organized in one place</p>
               </div>
             </div>
           </div>

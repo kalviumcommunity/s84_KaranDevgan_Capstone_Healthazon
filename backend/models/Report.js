@@ -18,4 +18,6 @@ const reportSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+reportSchema.index({ patient: 1, createdAt: -1 });
+
 export default mongoose.model("Report", reportSchema);

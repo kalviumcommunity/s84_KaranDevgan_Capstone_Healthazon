@@ -9,41 +9,48 @@ const generateToken = (id) => {
     expiresIn: "1d",
   });
 };
+
 export const registerUser = asyncHandler(async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
+    const { name, email, password } = req.body;
 
     if (!name || !email || !password) {
-      res.status(400);
-      throw new Error("Please fill in all fields");
+      return res.status(400).json({ message: "Please fill in all fields" });
     }
 
-    const userExists = await User.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+    const userExists = await User.exists({ email: normalizedEmail });
 
     if (userExists) {
-      res.status(400);
-      throw new Error("User already exists with this email");
+      return res
+        .status(400)
+        .json({ message: "User already exists with this email" });
     }
 
-    const user = await User.create({ name, email, password, role });
+    // Public self-registration is strictly limited to patient accounts
+    const user = await User.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      password,
+      role: "patient",
+    });
 
-    if (user) {
-      res.status(201).json({
-        message: "Registration successful.",
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        token: generateToken(user._id),
-      });
-    } else {
-      res.status(400);
-      throw new Error("Invalid user data");
-    }
+    return res.status(201).json({
+      message: "Registration successful.",
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      token: generateToken(user._id),
+    });
   } catch (error) {
     console.error("Registration Error:", error.message);
-    res.status(500);
-    throw new Error("Server error during registration");
+    if (error?.code === 11000) {
+      return res
+        .status(400)
+        .json({ message: "User already exists with this email" });
+    }
+    return res.status(500).json({ message: "Server error during registration" });
   }
 });
 
@@ -52,49 +59,55 @@ export const loginUser = asyncHandler(async (req, res) => {
     const { email, password } = req.body;
 
     if (!email || !password) {
-      res.status(400);
-      throw new Error("Please enter both email and password");
+      return res
+        .status(400)
+        .json({ message: "Please enter both email and password" });
     }
 
-    const user = await User.findOne({ email });
-    if (!user)
-      res.status(400).json({ message: "This email is not registered" });
-    if (!user.matchPassword(password))
-      res.status(400).json({ message: "Invalid password" });
-    if (user && (await user.matchPassword(password))) {
-      res.json({
-        message: "Login successful.",
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        token: generateToken(user._id),
-      });
-    } else {
-      res.status(401);
-      throw new Error("Invalid email or password");
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail }).select(
+      "_id name email password role"
+    );
+
+    if (!user) {
+      return res.status(400).json({ message: "This email is not registered" });
     }
+
+    const isMatch = await user.matchPassword(password);
+    if (!isMatch) {
+      return res.status(401).json({ message: "Invalid email or password" });
+    }
+
+    return res.json({
+      message: "Login successful.",
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      token: generateToken(user._id),
+    });
   } catch (error) {
     console.error("Login Error:", error.message);
-    res.status(500);
-    throw new Error("Backend error during login");
+    return res.status(500).json({ message: "Backend error during login" });
   }
 });
 
 export const getCurrentUser = asyncHandler(async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select("-password");
+    const user = await User.findById(req.user._id)
+      .select("-password -resetPasswordToken -resetPasswordExpires")
+      .lean();
 
-    if (user) {
-      res.status(200).json(user);
-    } else {
-      res.status(404);
-      throw new Error("User not found");
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
     }
+
+    return res.status(200).json(user);
   } catch (error) {
     console.error("Fetch Current User Error:", error.message);
-    res.status(500);
-    throw new Error("Server error while fetching current user");
+    return res
+      .status(500)
+      .json({ message: "Server error while fetching current user" });
   }
 });
 
@@ -103,16 +116,17 @@ export const updateUserProfile = asyncHandler(async (req, res) => {
     const user = await User.findById(req.user._id);
 
     if (!user) {
-      res.status(404);
-      throw new Error("User not found");
+      return res.status(404).json({ message: "User not found" });
     }
 
     user.name = req.body.name || user.name;
-    user.email = req.body.email || user.email;
-    user.contact = req.body.contact || user.contact;
-    user.address = req.body.address || user.address;
-    user.age = req.body.age || user.age;
-    user.gender = req.body.gender || user.gender;
+    user.email = req.body.email
+      ? req.body.email.trim().toLowerCase()
+      : user.email;
+    user.contact = req.body.contact ?? user.contact;
+    user.address = req.body.address ?? user.address;
+    user.age = req.body.age ?? user.age;
+    user.gender = req.body.gender ?? user.gender;
 
     if (req.body.password) {
       user.password = req.body.password;
@@ -120,7 +134,7 @@ export const updateUserProfile = asyncHandler(async (req, res) => {
 
     const updatedUser = await user.save();
 
-    res.json({
+    return res.json({
       message: "Profile updated successfully.",
       _id: updatedUser._id,
       name: updatedUser.name,
@@ -134,8 +148,9 @@ export const updateUserProfile = asyncHandler(async (req, res) => {
     });
   } catch (error) {
     console.error("Update Profile Error:", error.message);
-    res.status(500);
-    throw new Error("Server error while updating profile");
+    return res
+      .status(500)
+      .json({ message: "Server error while updating profile" });
   }
 });
 
@@ -143,13 +158,13 @@ export const ForgotPassWord = async (req, res) => {
   try {
     const { email } = req.body;
     if (!email) {
-      res.status(400);
-      throw new Error("Email is required");
+      return res.status(400).json({ message: "Email is required" });
     }
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email: email.trim().toLowerCase() });
     if (!user) {
-      res.status(404);
-      throw new Error("No account found with this email address");
+      return res
+        .status(404)
+        .json({ message: "No account found with this email address" });
     }
     const resetToken = crypto.randomBytes(32).toString("hex");
     user.resetPasswordToken = resetToken;
@@ -187,12 +202,11 @@ export const ForgotPassWord = async (req, res) => {
         </div>
     `,
     };
-     await transporter.sendMail(mailOptions);
-     res.json({ message: "Password reset email sent successfully" });
+    await transporter.sendMail(mailOptions);
+    return res.json({ message: "Password reset email sent successfully" });
   } catch (error) {
-    
-    res.status(500);
-    throw new Error("Backend error" , error);
+    console.error("Forgot Password Error:", error.message);
+    return res.status(500).json({ message: "Backend error" });
   }
 };
 
@@ -201,35 +215,36 @@ export const ResetPassword = async (req, res) => {
     const { token } = req.params;
     const { password } = req.body;
 
-    
     if (!password) {
-      res.status(400);
-      throw new Error("Password is required");
+      return res.status(400).json({ message: "Password is required" });
     }
     if (password.length < 6) {
-      res.status(400);
-      throw new Error("Password must be at least 6 characters long");
+      return res
+        .status(400)
+        .json({ message: "Password must be at least 6 characters long" });
     }
 
-    
     const user = await User.findOne({
       resetPasswordToken: token,
       resetPasswordExpires: { $gt: Date.now() },
     });
 
-if (!user) {
-  res.status(400);
-  throw new Error("Invalid or expired password reset token");
-}
-    
-    user.password = password; 
+    if (!user) {
+      return res
+        .status(400)
+        .json({ message: "Invalid or expired password reset token" });
+    }
+
+    user.password = password;
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
     await user.save();
 
-    res.json({ message: "Password reset successful" });
+    return res.json({ message: "Password reset successful" });
   } catch (error) {
-    res.status(500);
-    throw new Error("Server error while resetting password", error);
+    console.error("Reset Password Error:", error.message);
+    return res
+      .status(500)
+      .json({ message: "Server error while resetting password" });
   }
 };

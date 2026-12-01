@@ -1,7 +1,7 @@
 import "../../styles/Home.css";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { FaUserMd, FaCalendarCheck, FaVideo, FaFileMedical, FaHeartbeat } from "react-icons/fa";
+import { FaUserMd, FaCalendarCheck, FaClock, FaFileMedical, FaHeartbeat } from "react-icons/fa";
 import { MdAccessTime, MdLocationOn } from "react-icons/md";
 import heroIllustration from "../../assets/hero_illustration.png";
 
@@ -20,9 +20,9 @@ function Home() {
       color: "#06B6D4"
     },
     {
-      icon: <FaVideo />,
-      title: "Video Consultations",
-      description: "Get medical advice from the comfort of your home",
+      icon: <FaClock />,
+      title: "Live Slot Locking",
+      description: "Reserve your exact appointment slot in real time with zero double-booking",
       color: "#8B5CF6"
     },
     {
@@ -44,7 +44,7 @@ function Home() {
     {
       name: "Sarah Johnson",
       role: "Patient",
-      content: "Healthazon made my healthcare journey so much easier. The video consultations saved me hours of travel time.",
+      content: "Healthazon made booking doctor visits effortless. Finding the right specialist and reserving my appointment slot took less than a minute.",
       rating: 5
     },
     {
@@ -111,8 +111,8 @@ function Home() {
                 <span>Expert Doctors</span>
               </div>
               <div className="floating-card card-2">
-                <FaVideo />
-                <span>Video Calls</span>
+                <FaCalendarCheck />
+                <span>Instant Booking</span>
               </div>
               <div className="floating-card card-3">
                 <FaFileMedical />

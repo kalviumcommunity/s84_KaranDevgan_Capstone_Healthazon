@@ -35,6 +35,7 @@ function Login() {
 
       login({
         user: {
+          _id: res.data._id,
           name: res.data.name,
           email: res.data.email,
           role: res.data.role,

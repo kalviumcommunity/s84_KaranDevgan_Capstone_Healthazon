@@ -13,4 +13,6 @@ const availabilitySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+availabilitySchema.index({ doctor: 1, date: 1 });
+
 export default mongoose.model("Availability", availabilitySchema);

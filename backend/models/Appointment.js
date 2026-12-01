@@ -30,4 +30,19 @@ const appointmentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Prevent double booking of the same doctor/date/time slot for active appointments
+appointmentSchema.index(
+  { doctor: 1, date: 1, time: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      status: { $in: ["pending", "confirmed", "completed"] },
+    },
+  }
+);
+
+// Optimize patient & doctor appointment history queries
+appointmentSchema.index({ patient: 1, date: -1, createdAt: -1 });
+appointmentSchema.index({ doctor: 1, date: -1, createdAt: -1 });
+
 export default mongoose.model("Appointment", appointmentSchema);
